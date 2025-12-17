@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>籃球比賽數據紀錄（完整版）</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { font-family: Arial; background:#f2f2f2; padding:10px }
+.container { display:flex; gap:10px; flex-wrap:wrap }
+.team { background:#fff; padding:12px; border-radius:8px; width:100%; max-width:480px }
+.team h2 { text-align:center; font-size:28px; margin:5px 0; cursor:text; }
+.stats, .foul { text-align:center; margin-bottom:8px; font-weight:bold }
+button { margin:2px; padding:4px 8px; cursor:pointer; }
+.player { border-top:1px solid #ddd; margin-top:6px; padding-top:6px }
+input { padding:4px; width: 70%; }
+.timer-controls { text-align:center; margin-bottom:15px; }
+.timer-display { font-size:36px; text-align:center; font-weight:bold; margin-bottom:10px; user-select:none; }
+</style>
+</head>
+<body>
+
+<h1>🏀 籃球比賽數據紀錄（完整版）</h1>
+
+<div class="timer-controls">
+  <div class="timer-display" id="timer">10:00</div>
+  <input type="number" id="timerInput" placeholder="分鐘" style="width:60px">
+  <button onclick="setTimer()">設定時間</button>
+  <br>
+  <button onclick="startTimer()">開始</button>
+  <button onclick="pauseTimer()">暫停</button>
+  <button onclick="resetTimer()">重設</button>
+  <button onclick="newGame()">下一場比賽</button>
+</div>
+
+<div class="container">
+  <div class="team">
+    <h2 contenteditable="true" oninput="save()">球隊 A</h2>
+    <div class="stats">
+      得分 <span id="ptsA">0</span> |
+      籃板 <span id="rebA">0</span> |
+      助攻 <span id="astA">0</span> |
+      阻攻 <span id="blkA">0</span> |
+      抄截 <span id="stlA">0</span>
+    </div>
+    <div class="foul">
+      犯規 <span id="foulA">0</span>
+      <button onclick="modFoul('A',1)">+</button>
+      <button onclick="modFoul('A',-1)">-</button>
+    </div>
+    <input id="playerA" placeholder="球員名字">
+    <button onclick="addPlayer('A')">新增球員</button>
+    <div id="playersA"></div>
+  </div>
+
+  <div class="team">
+    <h2 contenteditable="true" oninput="save()">球隊 B</h2>
+    <div class="stats">
+      得分 <span id="ptsB">0</span> |
+      籃板 <span id="rebB">0</span> |
+      助攻 <span id="astB">0</span> |
+      阻攻 <span id="blkB">0</span> |
+      抄截 <span id="stlB">0</span>
+    </div>
+    <div class="foul">
+      犯規 <span id="foulB">0</span>
+      <button onclick="modFoul('B',1)">+</button>
+      <button onclick="modFoul('B',-1)">-</button>
+    </div>
+    <input id="playerB" placeholder="球員名字">
+    <button onclick="addPlayer('B')">新增球員</button>
+    <div id="playersB"></div>
+  </div>
+</div>
+
+<script>
+let data = JSON.parse(localStorage.getItem("bb2")) || {
+  A:{ name:"球隊 A", players:[], foul:0 },
+  B:{ name:"球隊 B", players:[], foul:0 }
+};
+if(data.A.foul===undefined) data.A.foul=0;
+if(data.B.foul===undefined) data.B.foul=0;
+
+let timerDuration = 10*60;
+let timerRemaining = timerDuration;
+let timerInterval = null;
+
+function save(){
+  document.querySelectorAll(".team").forEach((t,i)=>{
+    data[i===0?'A':'B'].name = t.querySelector("h2").innerText;
+  });
+  localStorage.setItem("bb2", JSON.stringify(data));
+}
+
+function addPlayer(team){
+  let input = document.getElementById("player"+team);
+  if(!input.value) return;
+  data[team].players.push({
+    name:input.value,
+    reb:0, ast:0, blk:0, stl:0,
+    p2:0, p3:0, ft:0
+  });
+  input.value="";
+  save(); render();
+}
+
+function mod(team,i,stat,v){
+  let p = data[team].players[i];
+  p[stat]+=v; if(p[stat]<0)p[stat]=0;
+  save(); render();
+}
+
+function modFoul(team,v){
+  data[team].foul = data[team].foul||0;
+  data[team].foul += v;
+  if(data[team].foul<0) data[team].foul=0;
+  save(); render();
+}
+
+function render(){
+  ['A','B'].forEach(team=>{
+    let T={pts:0,reb:0,ast:0,blk:0,stl:0};
+    let html="";
+    data[team].players.forEach((p,i)=>{
+      let pts=p.p2*2+p.p3*3+p.ft;
+      T.pts+=pts; T.reb+=p.reb; T.ast+=p.ast; T.blk+=p.blk; T.stl+=p.stl;
+      html+=`
+      <div class="player">
+      <b>${p.name}</b>（${pts}分）<br>
+      2分:${p.p2} <button onclick="mod('${team}',${i},'p2',1)">+</button>
+      <button onclick="mod('${team}',${i},'p2',-1)">-</button>
+      3分:${p.p3} <button onclick="mod('${team}',${i},'p3',1)">+</button>
+      <button onclick="mod('${team}',${i},'p3',-1)">-</button>
+      罰球:${p.ft} <button onclick="mod('${team}',${i},'ft',1)">+</button>
+      <button onclick="mod('${team}',${i},'ft',-1)">-</button><br>
+      籃板:${p.reb} <button onclick="mod('${team}',${i},'reb',1)">+</button>
+      助攻:${p.ast} <button onclick="mod('${team}',${i},'ast',1)">+</button>
+      阻攻:${p.blk} <button onclick="mod('${team}',${i},'blk',1)">+</button>
+      抄截:${p.stl} <button onclick="mod('${team}',${i},'stl',1)">+</button>
+      </div>`;
+    });
+    document.getElementById("players"+team).innerHTML=html;
+    document.getElementById("pts"+team).innerText=T.pts;
+    document.getElementById("reb"+team).innerText=T.reb;
+    document.getElementById("ast"+team).innerText=T.ast;
+    document.getElementById("blk"+team).innerText=T.blk;
+    document.getElementById("stl"+team).innerText=T.stl;
+    document.getElementById("foul"+team).innerText=data[team].foul||0;
+  });
+}
+
+// 計時器
+function formatTime(sec){
+  let m=Math.floor(sec/60); let s=sec%60;
+  return `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+}
+function renderTimer(){ document.getElementById("timer").innerText=formatTime(timerRemaining);}
+function startTimer(){ if(timerInterval) return; timerInterval=setInterval(()=>{if(timerRemaining>0){timerRemaining--; renderTimer();} else{clearInterval(timerInterval); timerInterval=null; alert("時間到！");}},1000);}
+function pauseTimer(){ if(timerInterval){clearInterval(timerInterval); timerInterval=null;}}
+function resetTimer(){ pauseTimer(); timerRemaining=timerDuration; renderTimer();}
+function setTimer(){ let val=parseInt(document.getElementById('timerInput').value); if(isNaN(val)||val<=0)return; timerDuration=val*60; resetTimer();}
+
+// 新比賽：連隊名、球員及所有數據刷新
+function newGame(){
+  if(!confirm("確定要開始新比賽？所有資料將清空！")) return;
+  data.A.name="球隊 A"; data.B.name="球隊 B";
+  data.A.players=[]; data.B.players=[];
+  data.A.foul=0; data.B.foul=0;
+  timerRemaining = timerDuration;
+  save(); render(); renderTimer();
+}
+
+render(); renderTimer();
+</script>
+
+</body>
+</html>
